@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Undertale Battle</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #fff;
+        }
+
+        #game {
+            width: 640px;
+            height: 480px;
+            background: #000;
+            border: 4px solid #fff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #dialogue-box {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 580px;
+            height: 140px;
+            background: #000;
+            border: 5px solid #fff;
+            padding: 15px;
+            font-size: 18px;
+            line-height: 1.4;
+        }
+
+        #dialogue-text {
+            color: #fff;
+        }
+
+        #battle-arena {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 570px;
+            height: 140px;
+            border: 5px solid #fff;
+            background: #000;
+            display: none;
+        }
+
+        #player {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: #ff0000;
+            border: 2px solid #fff;
+        }
+
+        .bullet {
+            position: absolute;
+            background: #fff;
+        }
+
+        #enemy {
+            position: absolute;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 48px;
+            text-align: center;
+        }
+
+        #stats {
+            position: absolute;
+            bottom: 180px;
+            left: 50px;
+            font-size: 20px;
+        }
+
+        #buttons {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 40px;
+        }
+
+        .button {
+            padding: 10px 30px;
+            background: #000;
+            color: #fff;
+            border: 4px solid #fff;
+            font-size: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        .button:hover {
+            background: #fff;
+            color: #000;
+        }
+
+        .button:active {
+            transform: scale(0.95);
+        }
+
+        #hp-bar {
+            width: 200px;
+            height: 24px;
+            border: 3px solid #fff;
+            margin-top: 10px;
+            position: relative;
+        }
+
+        #hp-fill {
+            height: 100%;
+            background: #ff0;
+            transition: width 0.3s;
+        }
+
+        .shake {
+            animation: shake 0.3s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(-50%, -50%) translateX(0); }
+            25% { transform: translate(-50%, -50%) translateX(-10px); }
+            75% { transform: translate(-50%, -50%) translateX(10px); }
+        }
+
+        .damage-text {
+            position: absolute;
+            font-size: 32px;
+            color: #ff0000;
+            font-weight: bold;
+            animation: floatUp 1s forwards;
+        }
+
+        @keyframes floatUp {
+            to {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+        }
+
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            text-align: center;
+            display: none;
+        }
+
+        #win {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game">
+        <div id="enemy">👾</div>
+        <div id="stats">
+            <div>HP: <span id="hp">20</span> / 20</div>
+            <div id="hp-bar"><div id="hp-fill" style="width: 100%"></div></div>
+            <div style="margin-top: 10px;">Enemy HP: <span id="enemy-hp">30</span> / 30</div>
+        </div>
+        <div id="dialogue-box">
+            <div id="dialogue-text">* A wild creature blocks your path!</div>
+        </div>
+        <div id="battle-arena">
+            <div id="player"></div>
+        </div>
+        <div id="buttons">
+            <button class="button" id="fight-btn">FIGHT</button>
+            <button class="button" id="act-btn">ACT</button>
+            <button class="button" id="mercy-btn">MERCY</button>
+        </div>
+        <div id="game-over">
+            GAME OVER<br>
+            <button class="button" onclick="location.reload()" style="margin-top: 20px; font-size: 24px;">Retry</button>
+        </div>
+        <div id="win">
+            YOU WON!<br>
+            <button class="button" onclick="location.reload()" style="margin-top: 20px; font-size: 24px;">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        let playerHP = 20;
+        let maxPlayerHP = 20;
+        let enemyHP = 30;
+        let maxEnemyHP = 30;
+        let playerX = 275;
+        let playerY = 60;
+        let bullets = [];
+        let gameState = 'dialogue';
+        let keys = {};
+        let dodgeTimer = null;
+        let actCount = 0;
+        let enemySpared = false;
+
+        const player = document.getElementById('player');
+        const arena = document.getElementById('battle-arena');
+        const dialogueText = document.getElementById('dialogue-text');
+        const hpDisplay = document.getElementById('hp');
+        const enemyHpDisplay = document.getElementById('enemy-hp');
+        const hpFill = document.getElementById('hp-fill');
+        const enemy = document.getElementById('enemy');
+        const buttons = document.getElementById('buttons');
+
+        // Event listeners
+        document.getElementById('fight-btn').addEventListener('click', fight);
+        document.getElementById('act-btn').addEventListener('click', act);
+        document.getElementById('mercy-btn').addEventListener('click', mercy);
+
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        function fight() {
+            if (gameState !== 'dialogue') return;
+            
+            const damage = Math.floor(Math.random() * 5) + 5;
+            enemyHP = Math.max(0, enemyHP - damage);
+            enemyHpDisplay.textContent = enemyHP;
+            
+            enemy.classList.add('shake');
+            setTimeout(() => enemy.classList.remove('shake'), 300);
+            
+            showDamage(damage);
+            
+            if (enemyHP <= 0) {
+                dialogueText.textContent = '* You defeated the creature!';
+                setTimeout(() => {
+                    document.getElementById('win').style.display = 'block';
+                }, 2000);
+                return;
+            }
+            
+            dialogueText.textContent = `* You dealt ${damage} damage!`;
+            setTimeout(enemyTurn, 1500);
+        }
+
+        function act() {
+            if (gameState !== 'dialogue') return;
+            
+            actCount++;
+            const actions = [
+                '* You compliment the creature. It seems confused.',
+                '* You tell a joke. The creature chuckles.',
+                '* You do a little dance. The creature is amused!',
+                '* The creature seems to be getting tired of fighting...'
+            ];
+            
+            dialogueText.textContent = actions[Math.min(actCount - 1, actions.length - 1)];
+            
+            if (actCount >= 3) {
+                enemySpared = true;
+            }
+            
+            setTimeout(enemyTurn, 1500);
+        }
+
+        function mercy() {
+            if (gameState !== 'dialogue') return;
+            
+            if (enemySpared) {
+                dialogueText.textContent = '* You spared the creature. It wanders off peacefully.';
+                setTimeout(() => {
+                    document.getElementById('win').style.display = 'block';
+                }, 2000);
+            } else {
+                dialogueText.textContent = '* The creature is still eager to fight!';
+                setTimeout(enemyTurn, 1500);
+            }
+        }
+
+        function enemyTurn() {
+            if (playerHP <= 0) return;
+            
+            dialogueText.textContent = '* The creature attacks!';
+            gameState = 'battle';
+            arena.style.display = 'block';
+            buttons.style.display = 'none';
+            
+            playerX = 275;
+            playerY = 60;
+            updatePlayerPosition();
+            
+            bullets = [];
+            startDodgePhase();
+        }
+
+        function startDodgePhase() {
+            const duration = 4000;
+            const startTime = Date.now();
+            
+            const bulletInterval = setInterval(() => {
+                if (Date.now() - startTime > duration) {
+                    clearInterval(bulletInterval);
+                    endDodgePhase();
+                    return;
+                }
+                
+                createBullet();
+            }, 600);
+            
+            dodgeTimer = setInterval(updateBattle, 16);
+        }
+
+        function createBullet() {
+            const side = Math.floor(Math.random() * 4);
+            const bullet = {
+                x: 0,
+                y: 0,
+                vx: 0,
+                vy: 0,
+                size: 12,
+                element: document.createElement('div')
+            };
+            
+            bullet.element.className = 'bullet';
+            bullet.element.style.width = bullet.size + 'px';
+            bullet.element.style.height = bullet.size + 'px';
+            
+            switch(side) {
+                case 0: // top
+                    bullet.x = Math.random() * 550;
+                    bullet.y = -bullet.size;
+                    bullet.vy = 2;
+                    break;
+                case 1: // right
+                    bullet.x = 570;
+                    bullet.y = Math.random() * 130;
+                    bullet.vx = -2;
+                    break;
+                case 2: // bottom
+                    bullet.x = Math.random() * 550;
+                    bullet.y = 140;
+                    bullet.vy = -2;
+                    break;
+                case 3: // left
+                    bullet.x = -bullet.size;
+                    bullet.y = Math.random() * 130;
+                    bullet.vx = 2;
+                    break;
+            }
+            
+            arena.appendChild(bullet.element);
+            bullets.push(bullet);
+        }
+
+        function updateBattle() {
+            // Move player
+            const speed = 3;
+            if (keys['ArrowLeft'] || keys['a']) playerX = Math.max(0, playerX - speed);
+            if (keys['ArrowRight'] || keys['d']) playerX = Math.min(550, playerX + speed);
+            if (keys['ArrowUp'] || keys['w']) playerY = Math.max(0, playerY - speed);
+            if (keys['ArrowDown'] || keys['s']) playerY = Math.min(120, playerY + speed);
+            
+            updatePlayerPosition();
+            
+            // Move bullets and check collision
+            bullets.forEach((bullet, index) => {
+                bullet.x += bullet.vx;
+                bullet.y += bullet.vy;
+                bullet.element.style.left = bullet.x + 'px';
+                bullet.element.style.top = bullet.y + 'px';
+                
+                // Check collision
+                if (checkCollision(playerX, playerY, 16, bullet.x, bullet.y, bullet.size)) {
+                    takeDamage(5);
+                    bullet.element.remove();
+                    bullets.splice(index, 1);
+                }
+                
+                // Remove if out of bounds
+                if (bullet.x < -20 || bullet.x > 590 || bullet.y < -20 || bullet.y > 160) {
+                    bullet.element.remove();
+                    bullets.splice(index, 1);
+                }
+            });
+        }
+
+        function checkCollision(x1, y1, size1, x2, y2, size2) {
+            return x1 < x2 + size2 &&
+                   x1 + size1 > x2 &&
+                   y1 < y2 + size2 &&
+                   y1 + size1 > y2;
+        }
+
+        function updatePlayerPosition() {
+            player.style.left = playerX + 'px';
+            player.style.top = playerY + 'px';
+        }
+
+        function takeDamage(damage) {
+            playerHP = Math.max(0, playerHP - damage);
+            hpDisplay.textContent = playerHP;
+            hpFill.style.width = (playerHP / maxPlayerHP * 100) + '%';
+            
+            player.style.background = '#fff';
+            setTimeout(() => player.style.background = '#ff0000', 100);
+        }
+
+        function endDodgePhase() {
+            clearInterval(dodgeTimer);
+            arena.style.display = 'none';
+            buttons.style.display = 'flex';
+            gameState = 'dialogue';
+            
+            bullets.forEach(b => b.element.remove());
+            bullets = [];
+            
+            if (playerHP <= 0) {
+                dialogueText.textContent = '* You lost all your HP...';
+                setTimeout(() => {
+                    document.getElementById('game-over').style.display = 'block';
+                }, 1500);
+            } else {
+                dialogueText.textContent = '* Your turn!';
+            }
+        }
+
+        function showDamage(damage) {
+            const dmg = document.createElement('div');
+            dmg.className = 'damage-text';
+            dmg.textContent = '-' + damage;
+            dmg.style.left = '50%';
+            dmg.style.top = '150px';
+            document.getElementById('game').appendChild(dmg);
+            setTimeout(() => dmg.remove(), 1000);
+        }
+    </script>
+</body>
+</html>
